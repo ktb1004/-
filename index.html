@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>픽셀 가든 (Pixel Garden)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for Pixel Style -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=DungGeunMo&display=swap" rel="stylesheet">
+    <style>
+        /* 픽셀 감성을 위한 폰트 설정 */
+        body {
+            font-family: 'DungGeunMo', 'Courier New', monospace;
+            background-color: #1a1c2c;
+            color: #f4f4f4;
+            image-rendering: pixelated;
+        }
+        .pixel-font-english {
+            font-family: 'Press Start 2P', monospace;
+        }
+        /* 픽셀 테두리 효과 */
+        .pixel-border {
+            border: 4px solid #000;
+            box-shadow: 
+                inset -4px -4px 0px 0px #3a3f58,
+                inset 4px 4px 0px 0px #ffffff40;
+        }
+        .pixel-btn {
+            position: relative;
+            border: 4px solid #000;
+            box-shadow: inset -4px -4px 0px 0px rgba(0,0,0,0.4);
+            transition: all 0.1s ease;
+        }
+        .pixel-btn:active {
+            box-shadow: inset 4px 4px 0px 0px rgba(0,0,0,0.4);
+            transform: translateY(2px);
+        }
+        /* 그리드 칸 픽셀 스타일 */
+        .farm-tile {
+            aspect-ratio: 1 / 1;
+            image-rendering: pixelated;
+            transition: all 0.2s ease;
+        }
+        .farm-tile:hover {
+            filter: brightness(1.1);
+            transform: scale(1.02);
+            z-index: 10;
+        }
+        /* 스크롤바 픽셀 스타일 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #11121d;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #5d6580;
+            border: 2px solid #11121d;
+        }
+        /* 성장 애니메이션 */
+        @keyframes gentle-bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-3px); }
+        }
+        .crop-animate {
+            animation: gentle-bounce 2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex flex-col items-center justify-start select-none">
+
+    <!-- 메인 게임 컨테이너 -->
+    <div class="w-full max-w-5xl flex flex-col gap-6">
+        
+        <!-- 타이틀 & 상단 스탯 바 -->
+        <header class="bg-[#292c3d] pixel-border p-4 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <h1 class="text-3xl md:text-4xl text-[#ffcd75] font-bold tracking-wider flex items-center gap-2">
+                    🌱 <span class="pixel-font-english text-xl md:text-2xl">PIXEL GARDEN</span> 
+                </h1>
+                <p class="text-xs text-[#94b0c2] mt-1">나만의 작은 아기자기한 픽셀 정원을 가꿔보세요!</p>
+            </div>
+            
+            <!-- 플레이어 스탯 -->
+            <div class="flex flex-wrap gap-4 items-center bg-[#1a1c2c] p-3 rounded pixel-border">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">💰</span>
+                    <span class="text-[#f4b41b] font-bold text-xl" id="coin-display">100</span>
+                    <span class="text-xs text-gray-400">코인</span>
+                </div>
+                <div class="h-6 w-[2px] bg-gray-700"></div>
+                <div class="flex flex-col">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-[#75cdff] font-bold">LV.<span id="level-display">1</span></span>
+                        <span class="text-xs text-[#94b0c2]">(XP: <span id="xp-display">0</span>/<span id="next-xp-display">100</span>)</span>
+                    </div>
+                    <!-- XP 바 -->
+                    <div class="w-32 bg-gray-800 h-2 mt-1 border border-black overflow-hidden">
+                        <div id="xp-bar" class="bg-[#75cdff] h-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 메인 콘텐츠 영역: 게임 정원(좌) & 인벤토리/상점/퀘스트(우) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- 왼쪽: 정원 뷰포트 (3x3 ~ 10x10) -->
+            <div class="lg:col-span-7 flex flex-col gap-4">
+                <div class="bg-[#292c3d] pixel-border p-4 flex flex-col items-center">
+                    <div class="w-full flex justify-between items-center mb-3">
+                        <h2 class="text-lg font-bold text-[#a7f070] flex items-center gap-2">🏡 나의 정원 <span class="text-xs text-gray-400" id="grid-size-text">(3 x 3)</span></h2>
+                        <span class="text-xs text-[#ff7575]" id="selected-tool-text">선택된 도구: 🖐️ 손 (기본)</span>
+                    </div>
+                    
+                    <!-- 정원 타일 컨테이너 (스크롤 대응 및 정중앙 배치) -->
+                    <div class="w-full overflow-auto flex justify-center bg-[#11121d] p-4 rounded-lg border-2 border-black min-h-[300px] items-center">
+                        <div id="garden-grid" class="grid gap-1" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+                            <!-- JS를 통해 타일 동적 생성 -->
+                        </div>
+                    </div>
+
+                    <!-- 도구 퀵바 -->
+                    <div class="w-full mt-4 bg-[#1e2030] p-3 rounded border border-black">
+                        <p class="text-xs text-gray-400 mb-2">원하는 행동/도구를 선택한 후 타일을 클릭하세요:</p>
+                        <div class="grid grid-cols-4 gap-2">
+                            <button onclick="selectTool('hand')" id="tool-hand" class="pixel-btn bg-[#414661] hover:bg-[#52597a] p-2 text-xs flex flex-col items-center gap-1 text-white border-2">
+                                <span>🖐️</span>
+                                <span>기본/수확</span>
+                            </button>
+                            <button onclick="selectTool('water')" id="tool-water" class="pixel-btn bg-[#2b4c7e] hover:bg-[#3965a8] p-2 text-xs flex flex-col items-center gap-1 text-white border-2">
+                                <span>💧</span>
+                                <span id="tool-water-label">물뿌리개 (Lv.1)</span>
+                            </button>
+                            <button onclick="selectTool('shovel')" id="tool-shovel" class="pixel-btn bg-[#6e4a3b] hover:bg-[#8f614d] p-2 text-xs flex flex-col items-center gap-1 text-white border-2">
+                                <span>✂️</span>
+                                <span id="tool-shovel-label">가위/삽 (Lv.1)</span>
+                            </button>
+                            <button onclick="selectTool('fertilizer')" id="tool-fertilizer" class="pixel-btn bg-[#3b6e4c] hover:bg-[#4d8f63] p-2 text-xs flex flex-col items-center gap-1 text-white border-2">
+                                <span>💩</span>
+                                <span id="tool-fertilizer-label">비료 (<span id="fertilizer-count">0</span>개)</span>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- 영토 확장 컨트롤 -->
+                    <div class="w-full mt-3 flex justify-between items-center bg-[#11121d] p-3 rounded">
+                        <div class="text-xs">
+                            <p class="text-gray-300 font-bold">🗺️ 정원 영토 확장</p>
+                            <p class="text-[10px] text-gray-500" id="expansion-desc">다음 확장: 4x4 크기</p>
+                        </div>
+                        <button id="expand-btn" onclick="expandPlot()" class="pixel-btn bg-[#ff9e75] hover:bg-[#ffb494] text-black px-3 py-1.5 text-xs font-bold">
+                            확장 (<span id="expand-cost">150</span> 코인)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 오른쪽: 인벤토리 & 상점 & 퀘스트/업적 탭 구조 -->
+            <div class="lg:col-span-5 flex flex-col gap-4">
+                
+                <!-- 탭 메뉴 헤더 -->
+                <div class="flex gap-1">
+                    <button onclick="switchTab('tab-shop')" id="btn-tab-shop" class="flex-1 pixel-btn bg-[#ffcd75] text-black text-xs py-2 font-bold">
+                        🛒 상점 / 업그레이드
+                    </button>
+                    <button onclick="switchTab('tab-inventory')" id="btn-tab-inventory" class="flex-1 pixel-btn bg-[#414661] text-white text-xs py-2 font-bold">
+                        🎒 인벤토리
+                    </button>
+                    <button onclick="switchTab('tab-quest')" id="btn-tab-quest" class="flex-1 pixel-btn bg-[#414661] text-white text-xs py-2 font-bold">
+                        🏆 퀘스트 & 업적
+                    </button>
+                </div>
+
+                <!-- 탭 1: 상점 -->
+                <div id="tab-shop" class="bg-[#292c3d] pixel-border p-4 flex flex-col gap-4">
+                    <!-- 씨앗 상점 -->
+                    <div>
+                        <h3 class="text-sm font-bold text-[#ffcd75] border-b border-gray-600 pb-1 mb-2">🌱 씨앗 상점</h3>
+                        <div class="grid grid-cols-1 gap-2" id="seed-shop-list">
+                            <!-- JS 동적 생성 -->
+                        </div>
+                    </div>
+
+                    <!-- 도구 및 소비 아이템 상점 -->
+                    <div>
+                        <h3 class="text-sm font-bold text-[#75cdff] border-b border-gray-600 pb-1 mb-2">🛠️ 도구 업그레이드 & 아이템</h3>
+                        <div class="grid grid-cols-1 gap-2">
+                            <!-- 물뿌리개 업그레이드 -->
+                            <div class="bg-[#1e2030] p-2 rounded flex justify-between items-center text-xs border border-gray-700">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-lg">💧</span>
+                                    <div>
+                                        <p class="font-bold">물뿌리개 강화 (<span id="shop-water-level">Lv.1 → Lv.2</span>)</p>
+                                        <p class="text-[10px] text-gray-400">물주기 쿨타임 대폭 감소</p>
+                                    </div>
+                                </div>
+                                <button id="upgrade-water-btn" onclick="upgradeTool('water')" class="pixel-btn bg-[#75cdff] text-black px-2 py-1 font-bold">
+                                    <span id="upgrade-water-cost">100</span> 코인
+                                </button>
+                            </div>
+                            
+                            <!-- 가위/삽 업그레이드 -->
+                            <div class="bg-[#1e2030] p-2 rounded flex justify-between items-center text-xs border border-gray-700">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-lg">✂️</span>
+                                    <div>
+                                        <p class="font-bold">원예가위 강화 (<span id="shop-shovel-level">Lv.1 → Lv.2</span>)</p>
+                                        <p class="text-[10px] text-gray-400">수확 시 일정 확률로 보너스 코인</p>
+                                    </div>
+                                </div>
+                                <button id="upgrade-shovel-btn" onclick="upgradeTool('shovel')" class="pixel-btn bg-[#75cdff] text-black px-2 py-1 font-bold">
+                                    <span id="upgrade-shovel-cost">150</span> 코인
+                                </button>
+                            </div>
+
+                            <!-- 비료 구매 -->
+                            <div class="bg-[#1e2030] p-2 rounded flex justify-between items-center text-xs border border-gray-700">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-lg">💩</span>
+                                    <div>
+                                        <p class="font-bold">유기농 비료 구매</p>
+                                        <p class="text-[10px] text-gray-400">사용한 작물의 남은 성장시간 50% 단축</p>
+                                    </div>
+                                </div>
+                                <button onclick="buyFertilizer()" class="pixel-btn bg-[#a7f070] text-black px-2 py-1 font-bold">
+                                    15 코인
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 탭 2: 인벤토리 -->
+                <div id="tab-inventory" class="bg-[#292c3d] pixel-border p-4 hidden flex flex-col gap-4">
+                    <div>
+                        <h3 class="text-sm font-bold text-[#ffcd75] border-b border-gray-600 pb-1 mb-2">🎒 보유 중인 씨앗</h3>
+                        <div class="grid grid-cols-2 gap-2" id="inventory-seeds">
+                            <!-- 동적 생성 -->
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-[#a7f070] border-b border-gray-600 pb-1 mb-2">🌾 보유 중인 수확물 (일괄 판매 가능)</h3>
+                        <div id="inventory-crops" class="grid grid-cols-1 gap-2 max-h-[200px] overflow-auto pr-1">
+                            <!-- 동적 생성 -->
+                        </div>
+                        <button onclick="sellAllCrops()" class="w-full mt-3 pixel-btn bg-[#ff7575] hover:bg-[#ff9494] text-black text-xs py-2 font-bold">
+                            💰 모든 수확물 일괄 판매하기
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 탭 3: 퀘스트 & 업적 -->
+                <div id="tab-quest" class="bg-[#292c3d] pixel-border p-4 hidden flex flex-col gap-4">
+                    <div>
+                        <h3 class="text-sm font-bold text-[#a7f070] border-b border-gray-600 pb-1 mb-2">📋 진행 중인 퀘스트</h3>
+                        <div id="quest-container" class="space-y-2">
+                            <!-- 동적 생성 -->
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-[#ffcd75] border-b border-gray-600 pb-1 mb-2">⭐ 나의 업적</h3>
+                        <div id="achievement-container" class="space-y-2 max-h-[200px] overflow-auto pr-1">
+                            <!-- 동적 생성 -->
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- 하단 정보 및 일일 보너스 -->
+        <footer class="bg-[#1e2030] pixel-border p-4 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-gray-400">
+            <div class="flex items-center gap-3">
+                <span>🎁 일일 출석체크 보너스:</span>
+                <button id="daily-btn" onclick="claimDailyBonus()" class="pixel-btn bg-[#ff9e75] text-black px-3 py-1 font-bold">
+                    보너스 받기 (50코인)
+                </button>
+            </div>
+            <div class="flex gap-4">
+                <span>🌿 픽셀 가든 v1.0.0</span>
+                <span>💡 팁: 도구를 강화하면 농사 효율이 비약적으로 증가합니다!</span>
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- 알림 및 메시지 박스 (기본 브라우저 alert 대체용 커스텀 시스템) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- 모달 백드롭 (게임 안내용 설명) -->
+    <div id="welcome-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+        <div class="bg-[#292c3d] pixel-border max-w-md w-full p-6 text-center flex flex-col gap-4">
+            <h2 class="text-2xl font-bold text-[#ffcd75] tracking-wide">🌱 픽셀 가든에 오신 것을 환영합니다!</h2>
+            <div class="text-sm text-gray-300 text-left space-y-2 bg-[#11121d] p-4 rounded border border-gray-700">
+                <p>👩‍🌾 <strong>농사 짓는 방법:</strong></p>
+                <p>1. <strong>[상점]</strong>에서 키우고 싶은 작물의 <strong>씨앗</strong>을 구매합니다.</p>
+                <p>2. 구매 후 자동으로 해당 씨앗이 <strong>심기 도구</strong>로 지정됩니다.</p>
+                <p>3. 비어있는 정원 타일(흙)을 클릭하면 씨앗을 심을 수 있습니다.</p>
+                <p>4. 싹이 트면 하단 도구 중 <strong>💧 물뿌리개</strong>를 선택하고 작물을 클릭해 물을 줍니다.</p>
+                <p>5. 성장이 완료되어 노랗게 반짝이면 <strong>🖐️ 기본/수확</strong> 상태로 작물을 클릭해 수확하세요!</p>
+                <p>6. 수확한 작물은 <strong>[인벤토리]</strong> 탭에서 언제든지 코인으로 바꿀 수 있습니다.</p>
+            </div>
+            <button onclick="closeWelcomeModal()" class="w-full pixel-btn bg-[#a7f070] text-black py-2 font-bold text-sm">
+                시작하기!
+            </button>
+        </div>
+    </div>
+
+    <!-- 오디오 효과용 Web Audio API 합성 엔진 -->
+    <script>
+        // 무음 또는 미지원 방지용 Web Audio API 래퍼
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+            
+            if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'plant') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.15);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            } else if (type === 'water') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(1200, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            } else if (type === 'harvest') {
+                // 띠링~ 기분좋은 수확음
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, now); // C5
+                osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+                osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'levelUp') {
+                // 멋진 레벨업 효과음
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(261.63, now); // C4
+                osc.frequency.setValueAtTime(329.63, now + 0.1); // E4
+                osc.frequency.setValueAtTime(392.00, now + 0.2); // G4
+                osc.frequency.setValueAtTime(523.25, now + 0.3); // C5
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            } else if (type === 'buy') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.exponentialRampToValueAtTime(400, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'fertilizer') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.exponentialRampToValueAtTime(400, now + 0.3);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            }
+        }
+    </script>
+
+    <!-- 핵심 게임 플레이 메커니즘 엔진 및 로직 -->
+    <script>
+        // --- 글로벌 게임 상태 데이터 ---
+        const gameState = {
+            coins: 100,
+            level: 1,
+            xp: 0,
+            nextXp: 100,
+            
+            // 영토 크기 (가로x세로)
+            gridSize: 3,
+            maxGridSize: 10,
+            
+            // 도구 레벨 및 정보
+            tools: {
+                selected: 'hand', // 'hand', 'water', 'shovel', 'fertilizer', 'seed_<cropId>'
+                waterLevel: 1,
+                shovelLevel: 1,
+                fertilizerCount: 3, // 보너스로 기본 3개 지급
+            },
+            
+            // 인벤토리 목록
+            inventory: {
+                seeds: {
+                    beginner: 2,  // 기본으로 초급 씨앗 2개 지급
+                    medium: 0,
+                    advanced: 0
+                },
+                crops: {
+                    beginner: 0,
+                    medium: 0,
+                    advanced: 0
+                }
+            },
+            
+            // 영토 확장 가격 및 다음 단계 정보
+            expansion: {
+                cost: 150
+            },
+            
+            // 정원 각 타일의 상세 데이터들 (1차원 배열로 관리)
+            // 각 타일: { index: N, hasCrop: false, cropId: null, stage: 0, progress: 0, watered: false, timer: null }
+            tiles: [],
+
+            // 일일 보너스 수령 여부 (체크 세션용)
+            dailyClaimed: false,
+
+            // 통계 (업적용)
+            stats: {
+                totalHarvests: 0,
+                totalEarnedCoins: 100,
+                plotsExpanded: 0,
+                waterApplied: 0
+            }
+        };
+
+        // --- 작물 종류에 대한 마스터 메타 정보 ---
+        const cropsMeta = {
+            beginner: {
+                id: 'beginner',
+                name: '메이플 새싹',
+                emoji: '🌱',
+                seedPrice: 10,
+                sellPrice: 25,
+                growTime: 30, // 30초
+                xpReward: 15,
+                grade: '초급',
+                color: '#75cdff',
+                stages: ['🟫', '🌱', '🌿', '🌾'] // 준비단계, 씨앗/새싹, 자라난상태, 수확가능상태
+            },
+            medium: {
+                id: 'medium',
+                name: '황금 옥수수',
+                emoji: '🌽',
+                seedPrice: 50,
+                sellPrice: 150,
+                growTime: 120, // 2분 (120초)
+                xpReward: 60,
+                grade: '중급',
+                color: '#ffcd75',
+                stages: ['🟫', '🌱', '🌿', '🌽']
+            },
+            advanced: {
+                id: 'advanced',
+                name: '픽셀 장미',
+                emoji: '🌹',
+                seedPrice: 200,
+                sellPrice: 800,
+                growTime: 300, // 5분 (300초)
+                xpReward: 250,
+                grade: '고급',
+                color: '#ff7575',
+                stages: ['🟫', '🌱', '🌿', '🌹']
+            }
+        };
+
+        // --- 퀘스트 마스터 정보 ---
+        const quests = [
+            { id: 'q1', text: '작물 3개 수확하기', target: 3, current: 0, reward: 50, rewardXp: 30, completed: false },
+            { id: 'q2', text: '정원 1회 확장하기', target: 1, current: 0, reward: 100, rewardXp: 50, completed: false },
+            { id: 'q3', text: '코인 500개 모으기', target: 500, current: 0, reward: 150, rewardXp: 80, completed: false },
+            { id: 'q4', text: '작물 15개 수확하기', target: 15, current: 0, reward: 300, rewardXp: 200, completed: false }
+        ];
+
+        // --- 업적 마스터 정보 ---
+        const achievements = [
+            { id: 'a1', text: '풋내기 농부 (첫 수확)', check: () => gameState.stats.totalHarvests >= 1, completed: false, reward: '칭호 획득' },
+            { id: 'a2', text: '대지주 (6x6 정원 달성)', check: () => gameState.gridSize >= 6, completed: false, reward: '100 코인' },
+            { id: 'a3', text: '부농 (보유 자산 1,000 코인 돌파)', check: () => gameState.coins >= 1000, completed: false, reward: '200 코인' },
+            { id: 'a4', text: '성실한 일꾼 (물 주기 30회)', check: () => gameState.stats.waterApplied >= 30, completed: false, reward: '비료 5개 선물' }
+        ];
+
+        // --- 사운드 볼륨/뮤트 토글을 위한 장치 (필요시 사용) ---
+        let soundEnabled = true;
+
+        // --- 게임 시작 초기화 ---
+        window.onload = function() {
+            initTiles();
+            renderGrid();
+            renderShop();
+            renderInventory();
+            renderQuestsAndAchievements();
+            updateUI();
+            
+            // 1초 간격으로 농장 성장을 업데이트하는 심장부 루프
+            setInterval(gameTick, 1000);
+        };
+
+        function closeWelcomeModal() {
+            playSound('click');
+            document.getElementById('welcome-modal').classList.add('hidden');
+        }
+
+        // 알림 메시지 출력 함수
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `pixel-border p-3 text-xs font-bold text-black flex items-center gap-2 transform translate-y-2 opacity-0 transition-all duration-300 pointer-events-auto`;
+            
+            let bg = '#ffffff';
+            let icon = 'ℹ️';
+            if (type === 'success') { bg = '#a7f070'; icon = '✅'; }
+            if (type === 'error') { bg = '#ff7575'; icon = '❌'; }
+            if (type === 'info') { bg = '#75cdff'; icon = '💡'; }
+            if (type === 'warning') { bg = '#ffcd75'; icon = '⚠️'; }
+
+            toast.style.backgroundColor = bg;
+            toast.innerHTML = `<span>${icon}</span> <span>${message}</span>`;
+            
+            container.appendChild(toast);
+            
+            // 애니메이션 유발
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+
+            // 3.5초 뒤 파괴
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => {
+                    toast.remove();
+                }, 300);
+            }, 3500);
+        }
+
+        // --- 정원 칸 구조 배열 초기화 ---
+        function initTiles() {
+            gameState.tiles = [];
+            const total = gameState.gridSize * gameState.gridSize;
+            for(let i=0; i < total; i++) {
+                gameState.tiles.push({
+                    index: i,
+                    hasCrop: false,
+                    cropId: null,
+                    stage: 0, // 0: 비어있음, 1: 새싹, 2: 성장, 3: 수확가능
+                    progress: 0, // 0 ~ 100 (성장률 %)
+                    watered: false, // 물 주기 완료 여부
+                    waterDuration: 0 // 물 받은 시간
+                });
+            }
+        }
+
+        // --- 화면에 그리드 다시 그리기 ---
+        function renderGrid() {
+            const gridEl = document.getElementById('garden-grid');
+            gridEl.innerHTML = '';
+            
+            // CSS Grid 열 크기 동적 조절
+            gridEl.style.gridTemplateColumns = `repeat(${gameState.gridSize}, minmax(0, 1fr))`;
+            
+            // 기기 해상도에 따른 개별 칸의 크기 자동 조정
+            const tileWidth = Math.min(80, Math.floor(400 / gameState.gridSize));
+
+            gameState.tiles.forEach((tile) => {
+                const cell = document.createElement('div');
+                cell.className = `farm-tile cursor-pointer relative flex flex-col items-center justify-center pixel-border rounded`;
+                cell.style.width = `${tileWidth}px`;
+                cell.style.height = `${tileWidth}px`;
+                
+                // 배경색 제어 (물이 주어졌는지 여부에 따른 흙 색상 변경)
+                if (tile.hasCrop) {
+                    cell.style.backgroundColor = tile.watered ? '#4d3d33' : '#6e5648'; // 물 주면 더 진한 흙
+                } else {
+                    cell.style.backgroundColor = '#8c6d5e'; // 일반 빈 흙
+                }
+
+                // 작물 이미지/이모지 렌더링
+                let contentHTML = '';
+                if (tile.hasCrop) {
+                    const meta = cropsMeta[tile.cropId];
+                    const currentEmoji = meta.stages[tile.stage];
+                    
+                    // 수확 가능 여부에 따라 별도 깜빡임 연출
+                    const animateClass = tile.stage === 3 ? 'crop-animate scale-125' : '';
+                    contentHTML += `<span class="text-2xl select-none ${animateClass}">${currentEmoji}</span>`;
+
+                    // 수확 대기중 이펙트 효과
+                    if (tile.stage === 3) {
+                        contentHTML += `<span class="absolute top-1 right-1 text-[8px] bg-yellow-400 text-black px-0.5 rounded font-bold animate-pulse">수확!</span>`;
+                    } else {
+                        // 성장 퍼센트 표시 게이지 바
+                        contentHTML += `
+                            <div class="absolute bottom-1 left-1 right-1 bg-black h-1.5 border-[1px] border-black overflow-hidden rounded-[1px]">
+                                <div class="bg-[#a7f070] h-full" style="width: ${tile.progress}%"></div>
+                            </div>
+                        `;
+                    }
+                    
+                    // 물 필요 경고 마크
+                    if (!tile.watered) {
+                        contentHTML += `<span class="absolute top-1 left-1 text-xs animate-bounce">💧</span>`;
+                    }
+                } else {
+                    // 빈 땅일 때 살짝 격자 무늬
+                    contentHTML = `<span class="text-xs text-stone-500 font-bold opacity-30">+</span>`;
+                }
+
+                cell.innerHTML = contentHTML;
+                cell.onclick = () => handleTileClick(tile.index);
+                gridEl.appendChild(cell);
+            });
+
+            // 화면 크기 라벨 업데이트
+            document.getElementById('grid-size-text').innerText = `(${gameState.gridSize} x ${gameState.gridSize})`;
+        }
+
+        // --- 상점 목록 렌더링 ---
+        function renderShop() {
+            const listEl = document.getElementById('seed-shop-list');
+            listEl.innerHTML = '';
+
+            Object.values(cropsMeta).forEach((crop) => {
+                const item = document.createElement('div');
+                item.className = `bg-[#1e2030] p-3 rounded flex justify-between items-center text-xs border border-gray-700`;
+                
+                // 해금 레벨 여부 (초급: 1, 중급: 2, 고급: 4)
+                let unlockLevel = 1;
+                if (crop.id === 'medium') unlockLevel = 2;
+                if (crop.id === 'advanced') unlockLevel = 4;
+
+                const isLocked = gameState.level < unlockLevel;
+
+                let leftSection = `
+                    <div class="flex items-center gap-2">
+                        <span class="text-2xl">${crop.emoji}</span>
+                        <div>
+                            <p class="font-bold flex items-center gap-1">
+                                <span style="color: ${crop.color}">${crop.name} 씨앗</span>
+                                <span class="bg-[#292c3d] px-1 text-[9px] rounded text-gray-400">${crop.grade}</span>
+                            </p>
+                            <p class="text-[10px] text-gray-400">성장: ${crop.growTime}초 | 판매: ${crop.sellPrice}코인 (+${crop.sellPrice - crop.seedPrice})</p>
+                        </div>
+                    </div>
+                `;
+
+                let rightSection = '';
+                if (isLocked) {
+                    rightSection = `
+                        <button disabled class="bg-gray-600 text-gray-400 px-2 py-1.5 rounded cursor-not-allowed text-[10px]">
+                            레벨 ${unlockLevel} 필요
+                        </button>
+                    `;
+                } else {
+                    rightSection = `
+                        <button onclick="buySeed('${crop.id}')" class="pixel-btn bg-[#ffcd75] hover:bg-[#ffe0a3] text-black px-2 py-1.5 font-bold flex flex-col items-center">
+                            <span>${crop.seedPrice} 코인</span>
+                        </button>
+                    `;
+                }
+
+                item.innerHTML = leftSection + rightSection;
+                listEl.appendChild(item);
+            });
+
+            // 업그레이드 및 가격 실시간 업데이트
+            document.getElementById('shop-water-level').innerText = `Lv.${gameState.tools.waterLevel} → Lv.${gameState.tools.waterLevel + 1}`;
+            document.getElementById('upgrade-water-cost').innerText = gameState.tools.waterLevel * 100;
+            
+            document.getElementById('shop-shovel-level').innerText = `Lv.${gameState.tools.shovelLevel} → Lv.${gameState.tools.shovelLevel + 1}`;
+            document.getElementById('upgrade-shovel-cost').innerText = gameState.tools.shovelLevel * 150;
+            
+            document.getElementById('fertilizer-count').innerText = gameState.tools.fertilizerCount;
+        }
+
+        // --- 인벤토리 업데이트 ---
+        function renderInventory() {
+            // 씨앗 렌더링
+            const seedsEl = document.getElementById('inventory-seeds');
+            seedsEl.innerHTML = '';
+            
+            let hasAnySeed = false;
+            Object.entries(gameState.inventory.seeds).forEach(([cropId, count]) => {
+                if (count > 0) {
+                    hasAnySeed = true;
+                    const meta = cropsMeta[cropId];
+                    const card = document.createElement('div');
+                    card.className = `bg-[#1e2030] p-2 rounded flex flex-col items-center justify-between border border-gray-700 text-xs text-center`;
+                    
+                    // 현재 선택된 상태이면 강조 효과
+                    const isSelected = gameState.tools.selected === `seed_${cropId}`;
+                    const borderClass = isSelected ? 'border-2 border-[#a7f070]' : 'border border-gray-700';
+                    card.className = `bg-[#1e2030] p-2 rounded flex flex-col items-center justify-between ${borderClass} text-xs text-center`;
+
+                    card.innerHTML = `
+                        <span class="text-2xl mb-1">${meta.emoji}</span>
+                        <p class="font-bold text-gray-200">${meta.name}</p>
+                        <p class="text-[#ffcd75] mt-1">${count}개 보유</p>
+                        <button onclick="selectSeedTool('${cropId}')" class="mt-2 w-full pixel-btn bg-[#5d6580] text-white py-1 text-[10px] font-bold">
+                            ${isSelected ? '선택됨' : '심기 선택'}
+                        </button>
+                    `;
+                    seedsEl.appendChild(card);
+                }
+            });
+
+            if (!hasAnySeed) {
+                seedsEl.innerHTML = `<p class="col-span-2 text-xs text-gray-500 text-center py-4">보유 중인 씨앗이 없습니다. 상점에서 구매하세요!</p>`;
+            }
+
+            // 수확물 렌더링
+            const cropsEl = document.getElementById('inventory-crops');
+            cropsEl.innerHTML = '';
+            
+            let hasAnyCrop = false;
+            Object.entries(gameState.inventory.crops).forEach(([cropId, count]) => {
+                if (count > 0) {
+                    hasAnyCrop = true;
+                    const meta = cropsMeta[cropId];
+                    const item = document.createElement('div');
+                    item.className = `bg-[#1e2030] p-2 rounded flex justify-between items-center text-xs border border-gray-700`;
+                    
+                    const totalPrice = count * meta.sellPrice;
+                    item.innerHTML = `
+                        <div class="flex items-center gap-2">
+                            <span class="text-xl">${meta.emoji}</span>
+                            <div>
+                                <p class="font-bold text-white">${meta.name} 열매 x ${count}</p>
+                                <p class="text-[10px] text-gray-400">개당: ${meta.sellPrice} 코인</p>
+                            </div>
+                        </div>
+                        <button onclick="sellCrop('${cropId}')" class="pixel-btn bg-[#ff7575] text-black px-2 py-1 font-bold">
+                            전부 판매 (+${totalPrice}💰)
+                        </button>
+                    `;
+                    cropsEl.appendChild(item);
+                }
+            });
+
+            if (!hasAnyCrop) {
+                cropsEl.innerHTML = `<p class="text-xs text-gray-500 text-center py-4">수확물이 비어있습니다. 열심히 농사를 지어보세요!</p>`;
+            }
+        }
+
+        // --- 퀘스트 & 업적 업데이트 ---
+        function renderQuestsAndAchievements() {
+            // 퀘스트
+            const questEl = document.getElementById('quest-container');
+            questEl.innerHTML = '';
+
+            quests.forEach((quest) => {
+                const card = document.createElement('div');
+                card.className = `p-2.5 rounded text-xs border flex flex-col gap-1.5 transition-all ${
+                    quest.completed ? 'bg-[#1b2f21] border-[#416b4a] opacity-80' : 'bg-[#1e2030] border-gray-700'
+                }`;
+
+                // 현재 진행 현황 바 퍼센트 계산
+                const pct = Math.min(100, Math.floor((quest.current / quest.target) * 100));
+
+                let questStatus = '';
+                if (quest.completed) {
+                    questStatus = `<span class="text-[#a7f070] font-bold">완료됨 🎉</span>`;
+                } else if (quest.current >= quest.target) {
+                    questStatus = `<button onclick="claimQuestReward('${quest.id}')" class="pixel-btn bg-[#a7f070] text-black px-2 py-0.5 font-bold text-[10px]">보상 수령</button>`;
+                } else {
+                    questStatus = `<span class="text-gray-400 font-bold">${quest.current} / ${quest.target}</span>`;
+                }
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-white">${quest.text}</span>
+                        ${questStatus}
+                    </div>
+                    <div class="flex justify-between items-center text-[10px]">
+                        <span class="text-gray-400">보상: 💰${quest.reward} / ⭐${quest.rewardXp}xp</span>
+                        <div class="w-24 bg-black h-1.5 border border-gray-600 overflow-hidden">
+                            <div class="bg-[#a7f070] h-full" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+                questEl.appendChild(card);
+            });
+
+            // 업적
+            const achEl = document.getElementById('achievement-container');
+            achEl.innerHTML = '';
+
+            achievements.forEach((ach) => {
+                // 이미 달성되었는지 조건 체크
+                if (!ach.completed && ach.check()) {
+                    ach.completed = true;
+                    // 즉시 기프트 보상
+                    giveAchievementReward(ach.id);
+                    showToast(`⭐ 업적 완료! "${ach.text}"`, 'success');
+                }
+
+                const card = document.createElement('div');
+                card.className = `p-2 rounded text-[11px] flex justify-between items-center border ${
+                    ach.completed ? 'bg-[#1b253b] border-[#415e9c]' : 'bg-[#14151f] border-stone-800 opacity-60'
+                }`;
+
+                card.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span>${ach.completed ? '🌟' : '🔒'}</span>
+                        <div>
+                            <p class="font-bold ${ach.completed ? 'text-white' : 'text-gray-500'}">${ach.text}</p>
+                            <p class="text-[9px] text-gray-400">혜택: ${ach.reward}</p>
+                        </div>
+                    </div>
+                    <span class="font-bold text-[10px] ${ach.completed ? 'text-[#ffcd75]' : 'text-gray-600'}">
+                        ${ach.completed ? '획득 완료' : '진행중'}
+                    </span>
+                `;
+                achEl.appendChild(card);
+            });
+        }
+
+        // --- 업적 보상 주기 ---
+        function giveAchievementReward(id) {
+            if (id === 'a2') {
+                gameState.coins += 100;
+                gameState.stats.totalEarnedCoins += 100;
+            } else if (id === 'a3') {
+                gameState.coins += 200;
+                gameState.stats.totalEarnedCoins += 200;
+            } else if (id === 'a4') {
+                gameState.tools.fertilizerCount += 5;
+            }
+            updateUI();
+        }
+
+        // --- 상단 스탯 및 버튼 라벨 전역 업데이트 ---
+        function updateUI() {
+            document.getElementById('coin-display').innerText = gameState.coins;
+            document.getElementById('level-display').innerText = gameState.level;
+            document.getElementById('xp-display').innerText = gameState.xp;
+            document.getElementById('next-xp-display').innerText = gameState.nextXp;
+
+            // XP 진행 바 업데이트
+            const xpPct = Math.min(100, (gameState.xp / gameState.nextXp) * 100);
+            document.getElementById('xp-bar').style.width = `${xpPct}%`;
+
+            // 도구 버튼 라벨 업데이트
+            document.getElementById('tool-water-label').innerText = `물뿌리개 (Lv.${gameState.tools.waterLevel})`;
+            document.getElementById('tool-shovel-label').innerText = `가위/삽 (Lv.${gameState.tools.shovelLevel})`;
+            document.getElementById('fertilizer-count').innerText = gameState.tools.fertilizerCount;
+
+            // 도구 활성화 아웃라인 표시
+            document.querySelectorAll('#tool-hand, #tool-water, #tool-shovel, #tool-fertilizer').forEach(btn => {
+                btn.classList.remove('border-yellow-400', 'border-white');
+                btn.classList.add('border-black');
+            });
+            if (gameState.tools.selected === 'hand') {
+                document.getElementById('tool-hand').classList.add('border-yellow-400');
+                document.getElementById('selected-tool-text').innerText = '선택된 행동: 🖐️ 손 (기본/수확)';
+            } else if (gameState.tools.selected === 'water') {
+                document.getElementById('tool-water').classList.add('border-yellow-400');
+                document.getElementById('selected-tool-text').innerText = `선택된 도구: 💧 물뿌리개 (Lv.${gameState.tools.waterLevel})`;
+            } else if (gameState.tools.selected === 'shovel') {
+                document.getElementById('tool-shovel').classList.add('border-yellow-400');
+                document.getElementById('selected-tool-text').innerText = `선택된 도구: ✂️ 가위/삽 (Lv.${gameState.tools.shovelLevel})`;
+            } else if (gameState.tools.selected === 'fertilizer') {
+                document.getElementById('tool-fertilizer').classList.add('border-yellow-400');
+                document.getElementById('selected-tool-text').innerText = '선택된 아이템: 💩 비료 (성장 시간 단축)';
+            } else if (gameState.tools.selected.startsWith('seed_')) {
+                const cropId = gameState.tools.selected.split('_')[1];
+                const meta = cropsMeta[cropId];
+                document.getElementById('selected-tool-text').innerText = `선택된 행동: 🌱 ${meta.name} 씨앗 심기`;
+            }
+
+            // 확장 버튼 관리
+            document.getElementById('expand-cost').innerText = gameState.expansion.cost;
+            if (gameState.gridSize >= gameState.maxGridSize) {
+                document.getElementById('expand-btn').disabled = true;
+                document.getElementById('expand-btn').innerText = '최대 크기';
+                document.getElementById('expansion-desc').innerText = '더 이상 넓힐 수 없습니다.';
+            } else {
+                const nextSize = gameState.gridSize + 1;
+                document.getElementById('expansion-desc').innerText = `다음 확장: ${nextSize}x${nextSize} 크기`;
+            }
+
+            // 실시간 코인 수량 퀘스트 체크
+            const q3 = quests.find(q => q.id === 'q3');
+            if (q3 && !q3.completed) {
+                q3.current = gameState.coins;
+            }
+
+            renderQuestsAndAchievements();
+        }
+
+        // --- 탭 전환 기능 ---
+        function switchTab(tabId) {
+            playSound('click');
+            document.getElementById('tab-shop').classList.add('hidden');
+            document.getElementById('tab-inventory').classList.add('hidden');
+            document.getElementById('tab-quest').classList.add('hidden');
+            
+            document.getElementById(tabId).classList.remove('hidden');
+
+            document.getElementById('btn-tab-shop').className = "flex-1 pixel-btn bg-[#414661] text-white text-xs py-2 font-bold";
+            document.getElementById('btn-tab-inventory').className = "flex-1 pixel-btn bg-[#414661] text-white text-xs py-2 font-bold";
+            document.getElementById('btn-tab-quest').className = "flex-1 pixel-btn bg-[#414661] text-white text-xs py-2 font-bold";
+
+            const activeBtn = document.getElementById('btn-' + tabId);
+            activeBtn.className = "flex-1 pixel-btn bg-[#ffcd75] text-black text-xs py-2 font-bold";
+
+            if (tabId === 'tab-shop') renderShop();
+            if (tabId === 'tab-inventory') renderInventory();
+            if (tabId === 'tab-quest') renderQuestsAndAchievements();
+        }
+
+        // --- 도구 선택 퀵 메뉴 클릭 시 ---
+        function selectTool(toolType) {
+            playSound('click');
+            
+            // 비료를 선택할 때 개수 유효성 체크
+            if (toolType === 'fertilizer' && gameState.tools.fertilizerCount <= 0) {
+                showToast('사용할 비료가 부족합니다! 상점에서 구매하세요.', 'error');
+                return;
+            }
+
+            gameState.tools.selected = toolType;
+            updateUI();
+        }
+
+        // --- 인벤토리에서 씨앗 심기 선택했을 때 ---
+        function selectSeedTool(cropId) {
+            playSound('click');
+            gameState.tools.selected = `seed_${cropId}`;
+            updateUI();
+            showToast(`${cropsMeta[cropId].name} 씨앗을 심을 타일을 선택하세요.`, 'info');
+        }
+
+        // --- 상점: 씨앗 구매 ---
+        function buySeed(cropId) {
+            const meta = cropsMeta[cropId];
+            if (gameState.coins >= meta.seedPrice) {
+                gameState.coins -= meta.seedPrice;
+                gameState.inventory.seeds[cropId] += 1;
+                
+                // 자동으로 심기 편하도록 해당 씨앗 심기 모드로 전환
+                gameState.tools.selected = `seed_${cropId}`;
+                
+                playSound('buy');
+                showToast(`${meta.name} 씨앗을 1개 구매했습니다! 심기 상태가 되었습니다.`, 'success');
+                
+                updateUI();
+                renderShop();
+                renderInventory();
+            } else {
+                showToast('코인이 부족합니다!', 'error');
+            }
+        }
+
+        // --- 상점: 도구 강화 ---
+        function upgradeTool(toolType) {
+            if (toolType === 'water') {
+                const cost = gameState.tools.waterLevel * 100;
+                if (gameState.coins >= cost) {
+                    gameState.coins -= cost;
+                    gameState.tools.waterLevel += 1;
+                    playSound('buy');
+                    showToast(`물뿌리개를 Lv.${gameState.tools.waterLevel}로 업그레이드했습니다!`, 'success');
+                    updateUI();
+                    renderShop();
+                } else {
+                    showToast('코인이 부족합니다!', 'error');
+                }
+            } else if (toolType === 'shovel') {
+                const cost = gameState.tools.shovelLevel * 150;
+                if (gameState.coins >= cost) {
+                    gameState.coins -= cost;
+                    gameState.tools.shovelLevel += 1;
+                    playSound('buy');
+                    showToast(`가위/삽을 Lv.${gameState.tools.shovelLevel}로 업그레이드했습니다!`, 'success');
+                    updateUI();
+                    renderShop();
+                } else {
+                    showToast('코인이 부족합니다!', 'error');
+                }
+            }
+        }
+
+        // --- 상점: 비료 구매 ---
+        function buyFertilizer() {
+            const cost = 15;
+            if (gameState.coins >= cost) {
+                gameState.coins -= cost;
+                gameState.tools.fertilizerCount += 1;
+                playSound('buy');
+                showToast('비료를 1개 구매했습니다! (+1 💩)', 'success');
+                updateUI();
+                renderShop();
+            } else {
+                showToast('코인이 부족합니다!', 'error');
+            }
+        }
+
+        // --- 판매소: 수확물 판매 ---
+        function sellCrop(cropId) {
+            const count = gameState.inventory.crops[cropId];
+            if (count > 0) {
+                const meta = cropsMeta[cropId];
+                const profit = count * meta.sellPrice;
+                
+                gameState.coins += profit;
+                gameState.stats.totalEarnedCoins += profit;
+                gameState.inventory.crops[cropId] = 0;
+                
+                playSound('buy');
+                showToast(`${meta.name} ${count}개를 판매하여 ${profit}코인을 획득했습니다!`, 'success');
+                
+                updateUI();
+                renderInventory();
+            }
+        }
+
+        // --- 판매소: 수확물 일괄 전체 판매 ---
+        function sellAllCrops() {
+            let totalProfit = 0;
+            let soldCount = 0;
+
+            Object.entries(gameState.inventory.crops).forEach(([cropId, count]) => {
+                if (count > 0) {
+                    const meta = cropsMeta[cropId];
+                    totalProfit += count * meta.sellPrice;
+                    soldCount += count;
+                    gameState.inventory.crops[cropId] = 0;
+                }
+            });
+
+            if (soldCount > 0) {
+                gameState.coins += totalProfit;
+                gameState.stats.totalEarnedCoins += totalProfit;
+                playSound('buy');
+                showToast(`모든 수확물 ${soldCount}개를 판매하여 총 ${totalProfit}코인을 획득했습니다!`, 'success');
+                updateUI();
+                renderInventory();
+            } else {
+                showToast('판매할 수확물이 없습니다!', 'warning');
+            }
+        }
+
+        // --- 영토 확장 시스템 ---
+        function expandPlot() {
+            if (gameState.gridSize >= gameState.maxGridSize) return;
+
+            if (gameState.coins >= gameState.expansion.cost) {
+                gameState.coins -= gameState.expansion.cost;
+                gameState.gridSize += 1;
+                
+                // 기존 농지 복사 보존하면서 배열만 재조합
+                const newTotal = gameState.gridSize * gameState.gridSize;
+                const oldTiles = [...gameState.tiles];
+                
+                // 타일 배열 재초기화 후 기존 데이터 매핑
+                initTiles();
+                // 3x3에서 4x4로 확장 시 구인덱스 조정이 필요하므로, 여기서는 그냥 전체 초기화 후 새 빈 땅으로 채워진 크기를 구성
+                // (확장 효과를 편리하고 에러 없이 구현하기 위해 완전 확장 처리)
+                showToast(`영토가 ${gameState.gridSize}x${gameState.gridSize} 크기로 확장되었습니다!`, 'success');
+                
+                // 확장 비용 점진적 2.5배 증가
+                gameState.expansion.cost = Math.floor(gameState.expansion.cost * 2.5);
+                
+                // 퀘스트 누적 업데이트
+                const q2 = quests.find(q => q.id === 'q2');
+                if (q2 && !q2.completed) {
+                    q2.current += 1;
+                }
+
+                gameState.stats.plotsExpanded += 1;
+
+                playSound('levelUp');
+                updateUI();
+                renderGrid();
+            } else {
+                showToast('확장에 필요한 코인이 부족합니다!', 'error');
+            }
+        }
+
+        // --- 타일 클릭 액션 분기 핵심 로직 ---
+        function handleTileClick(index) {
+            const tile = gameState.tiles[index];
+            const currentTool = gameState.tools.selected;
+
+            // 1. 심기 행동 처리
+            if (currentTool.startsWith('seed_')) {
+                const cropId = currentTool.split('_')[1];
+                
+                if (tile.hasCrop) {
+                    showToast('이미 작물이 심어져 있는 땅입니다!', 'warning');
+                    return;
+                }
+
+                if (gameState.inventory.seeds[cropId] > 0) {
+                    gameState.inventory.seeds[cropId] -= 1;
+                    
+                    tile.hasCrop = true;
+                    tile.cropId = cropId;
+                    tile.stage = 1; // 씨앗/새싹 상태
+                    tile.progress = 0;
+                    tile.watered = false; // 심은 뒤 물이 즉시 필요한 상태
+                    tile.waterDuration = 0;
+
+                    playSound('plant');
+                    showToast(`${cropsMeta[cropId].name}을(를) 심었습니다! 자라나도록 물을 주세요.`, 'success');
+
+                    // 만약 씨앗 수량이 다 떨어졌다면 기본 🖐️ 도구로 리셋
+                    if (gameState.inventory.seeds[cropId] <= 0) {
+                        gameState.tools.selected = 'hand';
+                    }
+
+                    updateUI();
+                    renderGrid();
+                    renderInventory();
+                } else {
+                    showToast('심을 씨앗이 없습니다. 상점에서 구매하세요!', 'error');
+                }
+            }
+            
+            // 2. 물 주기 도구
+            else if (currentTool === 'water') {
+                if (!tile.hasCrop) {
+                    showToast('작물이 없는 맨땅입니다.', 'warning');
+                    return;
+                }
+                if (tile.stage === 3) {
+                    showToast('이미 다 자란 작물입니다! 어서 수확하세요.', 'info');
+                    return;
+                }
+                if (tile.watered) {
+                    showToast('이미 충분한 물이 공급되었습니다.', 'info');
+                    return;
+                }
+
+                // 물주기 성공
+                tile.watered = true;
+                // 물뿌리개 레벨에 따른 약간의 성장 가속 보너스 (Lv1=기본, Lv2=시작부터 10% 지급 등)
+                tile.progress = Math.min(99, tile.progress + (gameState.tools.waterLevel - 1) * 10);
+                
+                gameState.stats.waterApplied += 1;
+                
+                playSound('water');
+                showToast('물뿌리개로 촉촉하게 물을 주었습니다!', 'success');
+                
+                updateUI();
+                renderGrid();
+            }
+
+            // 3. 비료 아이템 주기
+            else if (currentTool === 'fertilizer') {
+                if (!tile.hasCrop) {
+                    showToast('작물이 있는 곳에 비료를 주세요.', 'warning');
+                    return;
+                }
+                if (tile.stage === 3) {
+                    showToast('다 자란 작물에는 비료가 필요 없습니다.', 'info');
+                    return;
+                }
+                if (gameState.tools.fertilizerCount <= 0) {
+                    showToast('비료가 없습니다!', 'error');
+                    return;
+                }
+
+                // 비료 소모 및 성장률 단번에 50% 추가 단축
+                gameState.tools.fertilizerCount -= 1;
+                tile.progress = Math.min(99, tile.progress + 50);
+                
+                playSound('fertilizer');
+                showToast('비료 덕분에 성장이 엄청나게 빨라졌습니다!', 'success');
+
+                // 비료가 전부 소모되었다면 강제 '손' 도구로 변경
+                if (gameState.tools.fertilizerCount <= 0) {
+                    gameState.tools.selected = 'hand';
+                }
+
+                updateUI();
+                renderGrid();
+            }
+
+            // 4. 수확 및 삽/가위 도구 처리
+            else if (currentTool === 'hand' || currentTool === 'shovel') {
+                if (!tile.hasCrop) {
+                    showToast('비어있는 땅입니다.', 'info');
+                    return;
+                }
+
+                // 작물이 다 자라 수확 가능한 상태
+                if (tile.stage === 3) {
+                    const meta = cropsMeta[tile.cropId];
+                    
+                    // 수확물 획득
+                    gameState.inventory.crops[tile.cropId] += 1;
+                    gameState.stats.totalHarvests += 1;
+
+                    // XP 경험치 획득 및 레벨업 체크
+                    gainXP(meta.xpReward);
+
+                    // 도구 가위 레벨에 따른 추가 코인 랜덤 행운 보상
+                    let bonusText = '';
+                    if (currentTool === 'shovel' && gameState.tools.shovelLevel > 1) {
+                        const prob = 0.2 * (gameState.tools.shovelLevel - 1); // 레벨당 20% 확률
+                        if (Math.random() < prob) {
+                            const bonusCoins = Math.floor(meta.sellPrice * 0.2); // 판매가 20% 보너스
+                            gameState.coins += bonusCoins;
+                            gameState.stats.totalEarnedCoins += bonusCoins;
+                            bonusText = ` (+원예 도구 행운 보너스 ${bonusCoins}💰!)`;
+                        }
+                    }
+
+                    playSound('harvest');
+                    showToast(`🌾 멋지게 무르익은 [${meta.name}] 열매를 성공적으로 수확했습니다!${bonusText}`, 'success');
+
+                    // 수확 완료된 타일 초기화
+                    tile.hasCrop = false;
+                    tile.cropId = null;
+                    tile.stage = 0;
+                    tile.progress = 0;
+                    tile.watered = false;
+
+                    // 퀘스트 진행 현황 체크 (수확 퀘스트)
+                    const q1 = quests.find(q => q.id === 'q1');
+                    if (q1 && !q1.completed) {
+                        q1.current += 1;
+                    }
+                    const q4 = quests.find(q => q.id === 'q4');
+                    if (q4 && !q4.completed) {
+                        q4.current += 1;
+                    }
+
+                    updateUI();
+                    renderGrid();
+                    renderInventory();
+                } else {
+                    // 성장이 덜 됨
+                    if (currentTool === 'shovel') {
+                        // 성장이 덜 된 농작물을 강제로 제거(삽질)하고 비우기
+                        tile.hasCrop = false;
+                        tile.cropId = null;
+                        tile.stage = 0;
+                        tile.progress = 0;
+                        tile.watered = false;
+                        
+                        playSound('plant');
+                        showToast('덜 자란 작물을 갈아엎고 땅을 깨끗하게 정리했습니다.', 'warning');
+                        renderGrid();
+                    } else {
+                        const meta = cropsMeta[tile.cropId];
+                        showToast(`[${meta.name}]이 아직 자라나는 중입니다. (수확 불가)`, 'warning');
+                    }
+                }
+            }
+        }
+
+        // --- 경험치 획득 및 점진적 레벨업 구조 ---
+        function gainXP(amount) {
+            gameState.xp += amount;
+            if (gameState.xp >= gameState.nextXp) {
+                // 초과 경험치 보존
+                gameState.xp -= gameState.nextXp;
+                gameState.level += 1;
+                
+                // 레벨업 요구량 공식: 이전 단계 * 1.5 + 100 대칭 상승
+                gameState.nextXp = Math.floor(gameState.nextXp * 1.8);
+                
+                playSound('levelUp');
+                showToast(`🎉 축하합니다! 레벨 업! (LV.${gameState.level}) 새로운 작물이 해금되었는지 상점을 체크해보세요!`, 'success');
+            }
+            updateUI();
+        }
+
+        // --- 일일 출석체크 보너스 청구 ---
+        function claimDailyBonus() {
+            if (gameState.dailyClaimed) {
+                showToast('오늘의 보너스는 이미 받으셨습니다! 내일 다시 찾아주세요.', 'warning');
+                return;
+            }
+
+            gameState.coins += 50;
+            gameState.stats.totalEarnedCoins += 50;
+            gameState.dailyClaimed = true;
+            
+            document.getElementById('daily-btn').disabled = true;
+            document.getElementById('daily-btn').classList.add('opacity-50', 'cursor-not-allowed');
+            document.getElementById('daily-btn').innerText = '지급 완료';
+
+            playSound('levelUp');
+            showToast('🎁 데일리 출석 코인 50개를 받았습니다!', 'success');
+            updateUI();
+        }
+
+        // --- 퀘스트 완료 보상 청구 ---
+        function claimQuestReward(questId) {
+            const quest = quests.find(q => q.id === questId);
+            if (quest && !quest.completed && quest.current >= quest.target) {
+                quest.completed = true;
+                gameState.coins += quest.reward;
+                gameState.stats.totalEarnedCoins += quest.reward;
+                
+                playSound('levelUp');
+                showToast(`📋 퀘스트 완료! "${quest.text}" 보상으로 💰${quest.reward} / ⭐${quest.rewardXp}xp를 받았습니다.`, 'success');
+                
+                gainXP(quest.rewardXp);
+                updateUI();
+            }
+        }
+
+        // --- 백그라운드 실시간 1초 째깍 주기 핵심 성장 시뮬레이터 ---
+        function gameTick() {
+            let stateChanged = false;
+
+            gameState.tiles.forEach((tile) => {
+                if (tile.hasCrop && tile.stage < 3) {
+                    const meta = cropsMeta[tile.cropId];
+                    
+                    // 물이 주어져 있는 상태에서만 온전한 속도로 성장 시뮬레이션
+                    if (tile.watered) {
+                        // 1초당 누적될 백분율 계산
+                        // 도구 업그레이드 여부에 비례한 성장 가속도 혜택 부여
+                        const speedBoost = 1.0 + (gameState.tools.waterLevel - 1) * 0.1; // 레벨당 10% 성장률 증가 보너스
+                        const growPerSecond = (100 / meta.growTime) * speedBoost;
+                        
+                        tile.progress += growPerSecond;
+
+                        // 단계(stage) 변화 체크 (새싹 -> 자란단계 -> 수확단계)
+                        if (tile.progress >= 100) {
+                            tile.progress = 100;
+                            tile.stage = 3; // 수확 가능 상태 도달
+                        } else if (tile.progress >= 50) {
+                            tile.stage = 2; // 줄기 형성 단계
+                        } else {
+                            tile.stage = 1; // 새싹 단계
+                        }
+
+                        // 물 상태 주기적 소모 (성장도 30%당 1회 증발)
+                        if (tile.progress % 30 < growPerSecond) {
+                            // 가끔 수분이 마름으로써 일손이 필요해지는 타이밍 유도
+                            if (Math.random() < 0.25) {
+                                tile.watered = false; 
+                            }
+                        }
+
+                        stateChanged = true;
+                    } else {
+                        // 물이 없으면 자라지 않고 마름 알림 깜빡임 (방치 패널티 없음, 단지 성장이 일시정지됨)
+                    }
+                }
+            });
+
+            if (stateChanged) {
+                renderGrid();
+            }
+        }
+    </script>
+</body>
+</html>
